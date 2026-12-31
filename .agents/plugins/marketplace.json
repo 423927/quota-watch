@@ -1,0 +1,1 @@
+{"name":"quota-local","plugins":[{"name":"quota-watch","source":{"source":"local","path":"./plugins/quota-watch"},"policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},"category":"Productivity"}]}

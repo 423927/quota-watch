@@ -1,0 +1,10 @@
+{
+  "name": "quota-watch",
+  "private": true,
+  "scripts": {
+    "test": "node tests/scheduler-test.cjs && node tests/hooks-test.cjs"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}

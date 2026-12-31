@@ -1,0 +1,1 @@
+{"name":"quota-watch","version":"1.0.0","description":"监控账号的 5 小时与每周额度，5 小时剩余不超过 5% 或每周剩余不超过 1% 时提醒。","hooks":"./hooks/hooks.json","interface":{"displayName":"额度监控"}}
