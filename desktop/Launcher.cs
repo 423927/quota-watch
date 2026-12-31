@@ -12,7 +12,8 @@ class QuotaLauncher {
   var bin=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OpenAI","Codex","bin");
   var real=Directory.GetFiles(bin,"codex.exe",SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
   if(real==null){Console.Error.WriteLine("Codex executable unavailable");return 1;}
-  var node=@"C:\Program Files\nodejs\node.exe";
+  var node=Path.GetFullPath(Path.Combine(folder,"..","runtime","node.exe"));
+  if(!File.Exists(node))node=@"C:\Program Files\nodejs\node.exe";
   var shim=Path.Combine(folder,"desktop.cjs");
   var index=Array.IndexOf(args,"app-server");
   bool use=index>=0 && File.Exists(node) && File.Exists(shim) &&

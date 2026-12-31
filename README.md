@@ -4,23 +4,21 @@ Windows 上的 Codex 额度监控和会话压缩工具。托盘显示 5 小时�
 
 **默认只监控额度。** 启用会话操作后，低额度保护和立即停止按钮可能中断多个任务，并请求停止对应的托管终端。已执行的命令不会回滚。压缩会消耗额度，摘要可能丢失细节。请先保存工作。
 
-## 构建与测试
+## 直接下载
 
-适用于 Windows x64、.NET Framework 4.8、PowerShell 7、Node.js 24 和已登录的 Codex 桌面端。Node.js 应安装在 `C:\Program Files\nodejs`。程序在 `%LOCALAPPDATA%\OpenAI\Codex\bin` 中查找桌面端自带的命令行程序。桌面版本和本地接口差异可能影响兼容性。
+[下载 Windows x64 便携包](https://github.com/423927/quota-watch/releases/latest/download/QuotaWatch-Windows-x64.zip) · [版本与校验值](https://github.com/423927/quota-watch/releases/latest)
 
-在仓库根目录执行以下命令。测试使用模拟会话。构建只生成本地程序，不会安装插件、注册计划任务或修改环境变量。
+1. 在 Windows 10 或 11 x64 上先安装并登录 Codex 桌面端。系统需要 .NET Framework 4.8。
+2. 将 ZIP **完整解压**到只有自己可写的固定文件夹，双击 `额度监控.exe`。程序在通知区域运行，图标可能藏在任务栏的上箭头里。
+3. 想用自动压缩时，先保存工作，再右击托盘图标，选择「启用会话操作」并确认。需要处理桌面端正在使用的会话时，再选择「接入桌面端」，确认后完整退出并重开 Codex，然后选择「检查桌面端接入」。
 
-```powershell
-npm ci --ignore-scripts
-npm test
-.\build.ps1
-```
+便携包已包含 Node.js 24.20.0 和 ws 8.23.4。托盘和压缩功能无需另外安装 Node.js 或运行命令。Windows 程序未做代码签名，请从本仓库的 Releases 下载。不同版本的桌面端可能不支持接入。
 
 运行 `额度监控.exe`，左击托盘图标查看额度和当前模式，右击可刷新、调整工具条或退出。常规查询间隔为 60 秒，任一额度剩余不超过 10% 时缩短至 30 秒。
 
 ## 会话操作
 
-确认接受下表中的行为后，才在仓库根目录运行 `New-Item -ItemType File -Path .\enable-actions`。删除此文件可阻止后续会话操作，已经提交的请求无法撤回。仅在自己可写的可信目录运行，不要同时启动多个副本。
+托盘菜单的「启用会话操作」控制程序目录下的 `enable-actions` 标记。取消勾选可阻止后续会话操作，已经提交的请求无法撤回。仅在自己可写的可信目录运行，不要同时启动多个副本。
 
 | 触发条件 | 行为 |
 | --- | --- |
@@ -37,11 +35,11 @@ npm test
 
 仅在需要处理桌面端占用的会话时使用。启动程序会在本机转发桌面端与 App Server 的标准输入输出，能够接触对话内容和工具参数。启用会话操作且额度过低时，它还会拒绝启动排队任务。请先审阅 [转发程序](desktop/desktop.cjs) 和 [会话操作](owner.cjs)。
 
-在 Windows 用户环境变量中将 `CODEX_CLI_PATH` 设为本仓库 `desktop\codex.exe` 的绝对路径。已有自定义配置时先记录原值，避免覆盖其他工具。完整退出并重开桌面端，进入会话后运行 `检查接入.exe` 核实。移除或移动目录前，先还原变量并重启桌面端。原本没有设置该变量时，可运行 `.\检查接入.exe --remove` 撤销。
+托盘中的「接入桌面端」经确认后会把用户变量 `CODEX_CLI_PATH` 设为当前目录下 `desktop\codex.exe` 的绝对路径。已有其他设置时不会覆盖。移动或删除程序前，先取消勾选「接入桌面端」，完整重启 Codex，再退出托盘程序。
 
 ### 额度提醒插件
 
-将用户环境变量 `QUOTA_WATCH_HOME` 设为本仓库的绝对路径，重开终端，在仓库根目录运行以下命令。
+这项可选功能在对话内显示提醒。仅使用托盘和压缩时可跳过。它需要终端能运行 `codex` 和 `node`。将用户环境变量 `QUOTA_WATCH_HOME` 设为 `额度监控.exe` 所在目录的绝对路径，重开终端，在该目录运行以下命令。
 
 ```powershell
 codex plugin marketplace add .
@@ -53,3 +51,15 @@ codex plugin add quota-watch@quota-local
 ## 本地数据
 
 会话操作会读取本机近期会话日志，使用本地服务查询状态和请求压缩。`queue`、`desktop/live-*.json` 和其他运行文件可能包含会话编号、轮次、额度及时间信息。不要上传运行目录、原始日志或未脱敏的截图。提交问题时只需提供软件版本、触发步骤和脱敏后的现象。
+
+## 从源码构建与测试（可选）
+
+适用于 Windows x64、.NET Framework 4.8、PowerShell 7、Node.js 24 和已登录的 Codex 桌面端。Node.js 应安装在 `C:\Program Files\nodejs`。程序在 `%LOCALAPPDATA%\OpenAI\Codex\bin` 中查找桌面端自带的命令行程序。桌面版本和本地接口差异可能影响兼容性。
+
+在仓库根目录执行以下命令。测试使用模拟会话。构建只生成本地程序，不会安装插件、注册计划任务或修改环境变量。
+
+```powershell
+npm ci --ignore-scripts
+npm test
+.\build.ps1
+```

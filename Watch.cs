@@ -20,13 +20,69 @@ class Watch {
    return Convert.ToDateTime(data["time"]).ToLocalTime().ToString("MM-dd HH:mm:ss")+"  "+data["message"];
   }catch{return "暂无压缩记录";}
  }
+ static string nodePath(){
+  var bundled=Path.Combine(root,"runtime","node.exe");
+  return File.Exists(bundled)?bundled:@"C:\Program Files\nodejs\node.exe";
+ }
  static bool enabled(){return File.Exists(root+"enable-actions");}
+ static void options(ContextMenuStrip menu){
+  var actions=new ToolStripMenuItem("启用会话操作");
+  var desktop=new ToolStripMenuItem("接入桌面端");
+  var target=EnvironmentVariableTarget.User;
+  var launcher=Path.Combine(root,"desktop","codex.exe");
+  Func<string> current=()=>Environment.GetEnvironmentVariable("CODEX_CLI_PATH",target);
+  Func<bool> linked=()=>String.Equals(current(),launcher,StringComparison.OrdinalIgnoreCase);
+  menu.Opening+=(s,e)=>{
+   actions.Checked=enabled();
+   desktop.Checked=linked();
+   nowItem.Enabled=enabled()&&!manualBusy;
+   afterItem.Enabled=enabled()&&!manualBusy&&!afterBusy;
+  };
+  actions.Click+=(s,e)=>{
+   try{
+    if(enabled()){
+     File.Delete(root+"enable-actions");
+     MessageBox.Show("已关闭会话操作。已提交的请求无法撤回。","额度监控");
+    }else{
+     if(!File.Exists(nodePath())||!File.Exists(root+"compact.cjs")||!File.Exists(root+"node_modules\\ws\\index.js")){
+      MessageBox.Show("缺少运行文件，请完整解压便携包后再试。","额度监控");return;
+     }
+     if(MessageBox.Show("开启后会读取本机会话记录。5 小时额度剩余不超过 5% 或每周不超过 1% 时，可能中断多个项目的任务和对应终端。闲置会话也可能自动压缩。\n\n压缩会消耗额度，摘要可能丢失细节。确认启用吗？","启用会话操作",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+     File.WriteAllText(root+"enable-actions","");
+    }
+    next=DateTime.MinValue;
+   }catch(Exception ex){MessageBox.Show(ex.Message,"无法切换会话操作");}
+  };
+  desktop.Click+=(s,e)=>{
+   try{
+    bool remove=linked();
+    if(!remove&&!String.IsNullOrEmpty(current())){
+     MessageBox.Show("CODEX_CLI_PATH 已指向其他程序，保留原设置。","桌面端接入");return;
+    }
+    if(!remove&&(!File.Exists(launcher)||!File.Exists(nodePath())||!File.Exists(root+"desktop\\desktop.cjs"))){
+     MessageBox.Show("缺少启动程序，请先完整解压便携包。","桌面端接入");return;
+    }
+    string prompt=remove?"移除此工具设置的用户变量 CODEX_CLI_PATH 吗？":
+     "这会将用户变量 CODEX_CLI_PATH 指向以下启动程序，接入桌面端正在使用的会话。\n\n"+launcher+"\n\n启动程序会在本机转发对话和工具参数。移动或删除目录前请先取消接入。确认继续吗？";
+    if(MessageBox.Show(prompt,"桌面端接入",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+    if(remove?!linked():!String.IsNullOrEmpty(current()))return;
+    Environment.SetEnvironmentVariable("CODEX_CLI_PATH",remove?null:launcher,target);
+    MessageBox.Show((remove?"已移除设置。":"已写入设置。")+"请完整退出并重开桌面端。","桌面端接入");
+   }catch(Exception ex){MessageBox.Show(ex.Message,"无法更改接入设置");}
+  };
+  menu.Items.Add(actions);
+  menu.Items.Add(desktop);
+  menu.Items.Add("检查桌面端接入",null,(s,e)=>{
+   try{Process.Start(new ProcessStartInfo(root+"检查接入.exe"){UseShellExecute=false});}
+   catch{MessageBox.Show("请确认检查接入.exe 位于程序目录。","额度监控");}
+  });
+ }
  static void scan(bool delayLow){
    if(!enabled())return;
   if(worker!=null&&!worker.HasExited&&delayLow==false)return;
   try{
    if(worker!=null)worker.Dispose();
-   worker=Process.Start(new ProcessStartInfo(@"C:\Program Files\nodejs\node.exe","compact.cjs"){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true});
+   worker=Process.Start(new ProcessStartInfo(nodePath(),"compact.cjs"){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true});
   }catch{worker=null;tray.ShowBalloonTip(5000,"额度监控","无法启动压缩程序，请检查 Node.js。",ToolTipIcon.Error);}
  }
  static ToolStripItem nowItem,afterItem;
@@ -34,7 +90,7 @@ class Watch {
  static DateTime drainNext;
  static async void compact(string mode){
   if(!enabled()){
-    if(mode!="--drain")tray.ShowBalloonTip(5000,"额度监控","仅监控额度。启用会话操作前请阅读说明。",ToolTipIcon.Info);
+    if(mode!="--drain")tray.ShowBalloonTip(5000,"额度监控","仅监控额度。右击托盘图标，选择“启用会话操作”。",ToolTipIcon.Info);
     return;
    }
    bool immediate=mode=="--now";
@@ -42,7 +98,7 @@ class Watch {
   if(immediate)manualBusy=true;else afterBusy=true;
   nowItem.Enabled=!manualBusy;afterItem.Enabled=false;
   try{
-   var si=new ProcessStartInfo(@"C:\Program Files\nodejs\node.exe","manual.cjs "+mode){
+   var si=new ProcessStartInfo(nodePath(),"manual.cjs "+mode){
     WorkingDirectory=root,CreateNoWindow=true,UseShellExecute=false,
     RedirectStandardOutput=true,StandardOutputEncoding=System.Text.Encoding.UTF8
    };
@@ -57,30 +113,21 @@ class Watch {
  static DateTime next;
  static JavaScriptSerializer json=new JavaScriptSerializer();
  static dynamic read(){
-  var bin=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OpenAI","Codex","bin");
-  var exe=Directory.GetFiles(bin,"codex.exe",SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTimeUtc).First();
-  var si=new ProcessStartInfo(exe,"app-server"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=root};
-  using(var proc=Process.Start(si)){
-   try{
-    proc.BeginErrorReadLine();
-    proc.StandardInput.WriteLine("{\"method\":\"initialize\",\"id\":1,\"params\":{\"clientInfo\":{\"name\":\"quota_watch\",\"version\":\"1.0\"}}}");
-    var sw=Stopwatch.StartNew();
-    while(sw.ElapsedMilliseconds<18000){
-     var line=proc.StandardOutput.ReadLineAsync();
-     if(!line.Wait(18000-(int)sw.ElapsedMilliseconds)||line.Result==null)break;
-     dynamic r=json.DeserializeObject(line.Result);
-     if(!r.ContainsKey("id"))continue;
-     if(r.ContainsKey("error"))break;
-     if(r["id"]==1){
-      proc.StandardInput.WriteLine("{\"method\":\"initialized\"}");
-      proc.StandardInput.WriteLine("{\"method\":\"account/rateLimits/read\",\"id\":2}");
-     }else if(r["id"]==2){
-      dynamic b=r["result"];
-      return b.ContainsKey("rateLimitsByLimitId") && b["rateLimitsByLimitId"]!=null ? b["rateLimitsByLimitId"]["codex"]:b["rateLimits"];
-     }
-    }
-    throw new IOException();
-   }finally{proc.StandardInput.Close();if(!proc.WaitForExit(1000))proc.Kill();}
+  // 让同一个 Node.js 客户端处理协议，避免控制台编码给第一条 JSON 消息添加字节序标记。
+  var info=new ProcessStartInfo(nodePath(),"limits.cjs"){
+   UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=root,
+   RedirectStandardOutput=true,RedirectStandardError=true,
+   StandardOutputEncoding=System.Text.Encoding.UTF8
+  };
+  using(var proc=Process.Start(info)){
+   proc.BeginErrorReadLine();
+   var result=proc.StandardOutput.ReadToEndAsync();
+   if(!proc.WaitForExit(20000)){
+    try{proc.Kill();}catch{}
+    throw new TimeoutException();
+   }
+   if(proc.ExitCode!=0||!result.Wait(1000))throw new IOException();
+   return json.DeserializeObject(result.Result);
   }
  }
  static async void refresh(){
@@ -133,6 +180,7 @@ class Watch {
    if(!first)return;
    var menu=new ContextMenuStrip();
    menu.Items.Add("查看额度",null,(s,e)=>MessageBox.Show(status,"账号额度"));
+   options(menu);
    nowItem=menu.Items.Add("一键压缩（立即停止活跃任务）",null,(s,e)=>compact("--now"));
    afterItem=menu.Items.Add("任务完成后自动压缩",null,(s,e)=>compact("--after"));
    var bar=new CompactBar(compact,()=>manualBusy);
@@ -153,9 +201,10 @@ class Watch {
    timer.Tick+=(s,e)=>{if(DateTime.UtcNow>=next)refresh();
     if(!manualBusy&&DateTime.UtcNow>=drainNext){
      drainNext=DateTime.UtcNow.AddSeconds(6);
-     if(Directory.Exists(root+"queue")&&Directory.GetFiles(root+"queue","*.after").Length>0)compact("--drain");
+     if(enabled()&&Directory.Exists(root+"queue")&&Directory.GetFiles(root+"queue","*.after").Length>0)compact("--drain");
     }};
-   File.Delete(root+"paused");
+   try{File.Delete(root+"paused");}
+   catch{MessageBox.Show("请将完整压缩包解压到有写入权限的个人文件夹。","额度监控");tray.Dispose();bar.Dispose();return;}
    timer.Start();Application.Run();bar.Dispose();tray.Dispose();
   }
  }
